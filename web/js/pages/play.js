@@ -14,6 +14,11 @@ const L = 'ABCDEF';
 const CHEER = ['Точно в цель', 'Так держать', 'Керемет', 'Голова варит', 'Вот это скорость'];
 const COMFORT = ['Мимо — следующий будет твоим', 'Не беда, играем дальше', 'Почти. Соберись'];
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+// Варианты с длинным текстом на телефоне идут списком в одну колонку — иначе слова рвутся посреди.
+const plainLen = (x) => String(x || '').replace(/<[^>]*>|\$|\\[a-z]+/g, '').length;
+const xml = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Водяной знак с именем ученика: снимок экрана с вопросом сразу показывает, чей он.
+const watermark = (text) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='240' height='130'><text x='120' y='70' text-anchor='middle' transform='rotate(-22 120 65)' font-family='sans-serif' font-size='15' font-weight='600' fill='#808080' fill-opacity='.2'>${xml(text)}</text></svg>`)}")`;
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* приватный режим */ } },
@@ -55,12 +60,14 @@ export function play(pin) {
   const headL = h('div');
   const headR = h('div');
   const body = h('div', { class: 'pbody' });
-  const root = h('div', { class: 'play' }, h('div', { class: 'phead' }, headL, headR), h('div', { class: 'orn' }), body, h('div', { class: 'dev stage-dev' }, DEV));
+  const awayNote = h('div', { class: 'away-note hidden', role: 'status' });
+  const root = h('div', { class: 'play', translate: 'no' }, h('div', { class: 'phead' }, headL, headR), h('div', { class: 'orn' }), awayNote, body, h('div', { class: 'dev stage-dev' }, DEV));
   let s = null;
   let key = '';
   let view = null;
   let tug = null;
   let lastReveal = '';
+  let veiled = false;
 
   const conn = connect({
     onOpen: (c) => c.send({ t: 'join', pin, name, token: ls.get(`tq_tok_${pin}`) }),
@@ -87,10 +94,12 @@ export function play(pin) {
       if (m.t !== 'state') return;
       s = m;
       if (s.mode === 'tug' && !tug) { tug = new Tug({ labels: false }); tug.set(s.rope, null); }
-      root.className = `play ${s.me.team || ''}`;
+      root.className = `play ${s.me.team || ''}${veiled ? ' veil' : ''}`;
       fill(headL, h('div', null, s.me.name), s.me.team && s.teams ? h('div', { class: 'small', style: { color: 'var(--d-sub)' } }, `${t('Команда')} «${s.teams[s.me.team].name}»`) : null);
       fill(headR, h('div', { style: { textAlign: 'right' } }, h('div', { style: { fontWeight: 600 } }, s.me.score), h('div', { class: 'small', style: { color: 'var(--d-sub)' } }, `#${s.me.rank} ${t('из')} ${s.me.of}`)));
-      const k = `${s.phase}:${s.qi}:${s.mine ? 1 : 0}:${s.canAnswer}:${s.me.team}`;
+      body.style.setProperty('--wm', watermark(`${s.me.name} · ${s.pin}`));
+      if (s.phase !== 'question') awayNote.classList.add('hidden');
+      const k = `${s.phase}:${s.qi}:${s.mine ? 1 : 0}:${s.canAnswer}:${s.me.team}:${s.locked ? 1 : 0}`;
       if (k !== key) { key = k; view = build(s); fill(body, view.el); }
       view.update?.(s);
     },
@@ -107,7 +116,8 @@ export function play(pin) {
       send({ t: 'answer', value });
     };
     if (q.type === 'choice') {
-      return h('div', { class: 'opts' }, q.options.map((o, k) => h('button', { class: `opt o${k % 6}`, onClick: (e) => pick(k, e.currentTarget) },
+      const list = q.options.some((o) => plainLen(o.text) > 20 || o.image);
+      return h('div', { class: `opts${list ? ' list' : ''}` }, q.options.map((o, k) => h('button', { class: `opt o${k % 6}`, onClick: (e) => pick(k, e.currentTarget) },
         h('span', { class: 'L' }, L[k]), h('span', { class: 'rich', html: rich(o.text) }), o.image ? h('img', { src: o.image, alt: '' }) : null)));
     }
     if (q.type === 'match') return matchUi(q, pick);
@@ -156,13 +166,14 @@ export function play(pin) {
       }
       case 'question': {
         if (st.mine) return { el: info('check', t('Ответ принят'), t('Ждём остальных…')) };
+        if (st.locked) return { el: info('lock', t('Ответ на этот вопрос не засчитан'), t('Ты уходил со страницы во время вопроса. В этой игре включён строгий режим.')) };
         const bar = h('i', { style: { transform: 'scaleX(1)' } });
         const lead = h('div', { class: 'center' });
         const area = h('div', { class: 'stack hidden' },
           st.canAnswer ? null : h('div', { class: `turn bg${st.activeTeam}` }, `${t('Сейчас отвечает команда')} «${st.teams[st.activeTeam].name}»`),
-          q.text || q.image || q.video ? h('div', { class: 'card' }, questionEl(q)) : h('p', { class: 'center' }, t('Смотрите вопрос на доске')),
+          q.text || q.image || q.video ? h('div', { class: `card qcard${plainLen(q.text) > 110 ? ' long' : ''}` }, questionEl(q)) : h('p', { class: 'center' }, t('Смотрите вопрос на доске')),
           st.canAnswer ? answerUi(q) : null);
-        return { el: h('div', { class: 'stack' }, h('div', { class: 'row between' }, h('b', null, `${t('Вопрос')} ${st.qi + 1} / ${st.total}${q.double ? ' · ×2' : ''}`)),
+        return { el: h('div', { class: 'stack wm' }, h('div', { class: 'row between' }, h('b', null, `${t('Вопрос')} ${st.qi + 1} / ${st.total}${q.double ? ' · ×2' : ''}`)),
           h('div', { class: 'timebar' }, bar), lead, area, tugBox()), bar, lead, area };
       }
       case 'grading': return { el: info('clock', t('Учитель проверяет ответы'), t('Сейчас узнаем результат')) };
@@ -204,7 +215,7 @@ export function play(pin) {
           h('div', { class: 'card stack' }, h('div', { class: 'row', style: { justifyContent: 'space-around' } },
             [[st.me.score, t('очков')], [`${f.correct}/${f.total}`, t('верных')], [f.bestStreak, t('лучшая серия')]].map(([v, l]) =>
               h('div', { class: 'stat' }, h('b', null, v), h('span', null, l))))),
-          h('div', { class: 'row', style: { justifyContent: 'center' } }, h('a', { class: 'btn primary', href: '#/join' }, t('Новая игра')),
+          h('div', { class: 'row final-acts' }, h('a', { class: 'btn primary', href: '#/join' }, t('Новая игра')),
             student ? h('a', { class: 'btn', href: '#/s' }, ic('user'), t('Мой кабинет')) : h('a', { class: 'btn', href: '#/register/student' }, t('Создать аккаунт'))),
           student ? null : h('p', { class: 'small', style: { color: 'var(--d-muted)' } }, t('С аккаунтом очки сохраняются, а ты попадаешь в рейтинг лицея.'))) };
       }
@@ -243,6 +254,42 @@ export function play(pin) {
   };
   loop();
 
-  root.cleanup = () => { conn.close(); cancelAnimationFrame(raf); };
+  // Защита от списывания. Снимок экрана браузер запретить не может, поэтому: текст не выделяется и не копируется,
+  // нет меню долгого нажатия и перетаскивания картинок, на вопросе — имя ученика, а уход со страницы видит учитель.
+  const open = () => s?.phase === 'question' && conn.now() >= s.opensAt;
+  const report = () => {
+    if (!open()) return;
+    send({ t: 'away' });
+    // В строгом режиме вместо подсказки сервер присылает экран «ответ не засчитан».
+    if (!s.mine && !s.opts?.strict) {
+      awayNote.textContent = t('Учитель видит, что ты уходил со страницы во время вопроса');
+      awayNote.classList.remove('hidden');
+    }
+  };
+  const block = (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); };
+  const onKey = (e) => {
+    if (e.key === 'PrintScreen') { report(); navigator.clipboard?.writeText('')?.catch(() => {}); return; }
+    if ((e.ctrlKey || e.metaKey) && /^[acxpsu]$/i.test(e.key) && !e.target.closest?.('input')) e.preventDefault();
+  };
+  const veil = (on) => { veiled = on; root.classList.toggle('veil', on); };
+  const onHide = () => { veil(document.hidden && open()); if (document.hidden) report(); };
+  // Касание встроенного видео тоже уводит фокус в iframe — это не уход со страницы.
+  const onBlur = () => setTimeout(() => { if (document.activeElement?.tagName !== 'IFRAME') { veil(open()); report(); } }, 0);
+  const onFocus = () => veil(false);
+  ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart'].forEach((ev) => root.addEventListener(ev, block));
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', onKey);
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('blur', onBlur);
+  window.addEventListener('focus', onFocus);
+
+  root.cleanup = () => {
+    conn.close(); cancelAnimationFrame(raf);
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keyup', onKey);
+    document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('blur', onBlur);
+    window.removeEventListener('focus', onFocus);
+  };
   return root;
 }

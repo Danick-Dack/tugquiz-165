@@ -64,6 +64,7 @@ export class Game {
       autoTeams: Boolean(opts.autoTeams),
       showOnPhone: opts.showOnPhone !== false,
       manualOpen: Boolean(opts.manualOpen),
+      strict: Boolean(opts.strict), // ушёл со страницы во время вопроса — ответ не засчитывается
     };
     this.players = new Map();
     this.hosts = new Set();
@@ -104,7 +105,7 @@ export class Game {
       p = {
         id: randomBytes(6).toString('hex'), token: randomBytes(16).toString('hex'), name: unique, userId: user?.id || null,
         team: this.team && (this.opts.autoTeams || this.phase !== 'lobby') ? this.smallerTeam() : null,
-        score: 0, streak: 0, bestStreak: 0, correct: 0, answered: 0, timeSum: 0, socks: new Set(),
+        score: 0, streak: 0, bestStreak: 0, correct: 0, answered: 0, timeSum: 0, away: 0, awayAt: 0, lockQi: -1, socks: new Set(),
       };
       this.players.set(p.id, p);
     }
@@ -125,6 +126,17 @@ export class Game {
       p.team = m.team;
       this.broadcast();
     } else if (m.t === 'answer') this.answer(p, m.value);
+    else if (m.t === 'away') this.away(p);
+  }
+
+  // Телефон сообщил: ученик ушёл со страницы, свернул её или сделал снимок экрана во время вопроса.
+  away(p) {
+    const now = Date.now();
+    if (this.phase !== 'question' || now < this.opensAt || now - p.awayAt < 2000) return;
+    p.awayAt = now;
+    p.away = Math.min(999, p.away + 1);
+    if (this.opts.strict && !this.answers[this.qi]?.[p.id] && this.eligible(p)) { p.lockQi = this.qi; this.sendPlayer(p); this.closeIfAllAnswered(); }
+    this.sendHosts();
   }
 
   onHost(m) {
@@ -191,7 +203,7 @@ export class Game {
   answer(p, value) {
     const now = Date.now();
     const box = this.answers[this.qi];
-    if (this.phase !== 'question' || now < this.opensAt - 300 || now > this.deadline + 800 || box[p.id] || !this.eligible(p)) return;
+    if (this.phase !== 'question' || now < this.opensAt - 300 || now > this.deadline + 800 || box[p.id] || !this.eligible(p) || p.lockQi === this.qi) return;
     if (typeof value === 'string') value = value.slice(0, 200);
     const q = this.q;
     if (q.type === 'match') {
@@ -205,16 +217,22 @@ export class Game {
     p.answered++;
     p.timeSum += rec.elapsed;
     if (rec.grade !== null) this.score(p, rec);
-    const waiting = this.list().filter((x) => this.eligible(x) && x.socks.size && !box[x.id]).length;
-    if (!waiting) {
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.endQuestion(), 600);
-    }
+    this.closeIfAllAnswered();
     // На каждый ответ полное состояние получают ведущий и сам ученик, остальным — только канат и счётчик.
     this.sendHosts();
     this.sendPlayer(p);
     const lite = JSON.stringify({ t: 'tick', rope: this.rope, teamScore: this.roundScores(), answered: Object.keys(box).length });
     for (const x of this.list()) if (x !== p) for (const ws of x.socks) send(ws, lite);
+  }
+
+  // Все, кто может ответить, уже ответили (или заблокированы строгим режимом) — закрываем вопрос.
+  closeIfAllAnswered() {
+    const box = this.answers[this.qi];
+    const waiting = this.list().filter((x) => this.eligible(x) && x.socks.size && !box[x.id] && x.lockQi !== this.qi).length;
+    if (!waiting) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.endQuestion(), 600);
+    }
   }
 
   score(p, rec) {
@@ -324,7 +342,7 @@ export class Game {
     const s = this.base();
     const box = this.answers[this.qi] || {};
     s.players = this.ranked().map((p) => ({
-      id: p.id, name: p.name, team: p.team, score: p.score, streak: p.streak, online: p.socks.size > 0, answered: Boolean(box[p.id]),
+      id: p.id, name: p.name, team: p.team, score: p.score, streak: p.streak, online: p.socks.size > 0, answered: Boolean(box[p.id]), away: p.away,
       last: this.phase === 'reveal' && box[p.id] ? { grade: box[p.id].grade, points: box[p.id].points, elapsed: round1(box[p.id].elapsed) } : null,
     }));
     if (this.qi >= 0 && this.phase !== 'final') {
@@ -357,6 +375,7 @@ export class Game {
     if (this.qi >= 0 && this.phase !== 'final') {
       s.question = this.opts.showOnPhone ? publicQuestion(this.q) : { ...publicQuestion(this.q), text: '', image: '', video: '' };
       s.canAnswer = this.eligible(p);
+      s.locked = p.lockQi === this.qi;
       const r = this.answers[this.qi]?.[p.id];
       s.mine = r ? { value: r.value, ...(this.phase === 'reveal' ? { grade: r.grade, points: r.points } : {}) } : null;
     }
@@ -375,7 +394,7 @@ export class Game {
     const qs = this.questions.slice(0, Math.max(0, this.maxQi + 1));
     const players = this.ranked().map((p, i) => ({
       name: p.name, team: p.team, userId: p.userId, score: p.score, correct: round1(p.correct), answered: p.answered, place: i + 1,
-      avgTime: p.answered ? round1(p.timeSum / p.answered) : null, bestStreak: p.bestStreak,
+      avgTime: p.answered ? round1(p.timeSum / p.answered) : null, bestStreak: p.bestStreak, away: p.away,
       answers: qs.map((q, qi) => {
         const r = this.answers[qi]?.[p.id];
         return r ? { v: answerText(q, r.value), g: r.grade ?? 0, t: round1(r.elapsed), p: r.points } : null;

@@ -55,4 +55,13 @@ export const EXTRA = [
   ['Нет такого метода API', 'Мұндай API әдісі жоқ', 'No such API method'],
   ['Чужой источник запроса', 'Сұраныстың бөгде көзі', 'Foreign request origin'],
   ['Нужен JSON', 'JSON керек', 'JSON required'],
+  ['Честная игра', 'Адал ойын', 'Fair play'],
+  ['Строгий режим: кто уходит со страницы во время вопроса, теряет ответ на него', 'Қатаң режим: сұрақ кезінде беттен шыққан оқушының жауабы есептелмейді', 'Strict mode: a student who leaves the page during a question loses the answer to it'],
+  ['Копирование и выделение текста на телефонах всегда закрыты, а на экране вопроса стоит имя ученика. Кто сворачивает игру, виден вам на доске.', 'Телефондарда мәтінді белгілеу мен көшіру әрқашан жабық, ал сұрақ экранында оқушының аты тұрады. Ойынды жиған оқушыны тақтадан көресіз.', 'Copying and selecting text on phones is always blocked, and the question screen shows the student’s name. You will see on the board who minimizes the game.'],
+  ['Ответ на этот вопрос не засчитан', 'Бұл сұраққа жауап есептелмеді', 'Your answer to this question does not count'],
+  ['Ты уходил со страницы во время вопроса. В этой игре включён строгий режим.', 'Сұрақ кезінде беттен шықтың. Бұл ойында қатаң режим қосулы.', 'You left the page during the question. Strict mode is on in this game.'],
+  ['Учитель видит, что ты уходил со страницы во время вопроса', 'Сұрақ кезінде беттен шыққаныңды мұғалім көреді', 'The teacher can see that you left the page during the question'],
+  ['Уходил со страницы во время вопроса', 'Сұрақ кезінде беттен шықты', 'Left the page during a question'],
+  ['Уходили со страницы', 'Беттен шыққандар', 'Left the page'],
+  ['Покидали игру во время вопросов', 'Сұрақ кезінде ойыннан шыққандар', 'Left the game during questions'],
 ];

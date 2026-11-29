@@ -137,3 +137,27 @@ test('ведущий: +5 секунд, назад к прошлым итогам
   assert.equal(ws.sent.filter((m) => m.t === 'joined').at(-1).pin !== g.pin, true, 'ученик перешёл в новую игру');
   assert.equal(ws.game.phase, 'lobby');
 });
+
+test('честная игра: уход со страницы виден ведущему, строгий режим не принимает ответ', () => {
+  const g = createGame({ hostId: null, quiz, mode: 'solo', opts: { strict: true } });
+  const host = fakeWs();
+  g.hosts.add(host);
+  const a = fakeWs(); const b = fakeWs();
+  g.join(a, { name: 'Айгерим' });
+  g.join(b, { name: 'Нурлан' });
+  const [pa, pb] = g.list();
+  g.onPlayer(pa, { t: 'away' });
+  assert.equal(pa.away, 0, 'в лобби уход не считается');
+  g.onHost({ t: 'start' });
+  open(g);
+  g.onPlayer(pa, { t: 'away' });
+  g.onPlayer(pa, { t: 'away' });
+  assert.equal(pa.away, 1, 'повтор за 2 секунды не считается');
+  assert.equal(host.last().players.find((p) => p.name === 'Айгерим').away, 1);
+  assert.equal(a.last().locked, true);
+  g.answer(pa, '4');
+  assert.equal(g.answers[0][pa.id], undefined, 'ответ после ухода не принят');
+  g.answer(pb, '4');
+  assert.ok(g.answers[0][pb.id], 'остальные отвечают как обычно');
+  clearTimeout(g.timer);
+});

@@ -42,6 +42,7 @@ export const leaderboard = (players, n = 5, from = 0) => h('div', { class: 'boar
   h('h3', null, t('Лидеры')),
   players.slice(0, n).map((p, i) => h('div', { class: 'lb-row', style: { background: i === 0 ? 'var(--d-raised)' : 'transparent' } },
     h('span', { class: 'pos' }, i + 1 + from), h('span', { class: p.team ? `t${p.team}` : '' }, p.name),
+    p.away ? h('span', { class: 'away-mark', title: t('Уходил со страницы во время вопроса') }, ic('eye'), p.away) : null,
     p.streak >= 3 ? h('span', { class: 'streak', title: t('Серия') }, ic('flame'), p.streak) : null, h('span', { class: 'sc' }, p.score))));
 
 function timerEl() {
@@ -72,7 +73,8 @@ export function host(id) {
   const bar = h('div', { class: 'bar' });
   const body = h('div', { class: 'body' });
   const leadin = h('div', { class: 'leadin hidden' });
-  const root = h('div', { class: 'stage' }, bar, h('div', { class: 'orn' }), body, leadin, h('div', { class: 'dev stage-dev' }, DEV));
+  const sceneBg = h('div', { class: 'tug-bg', 'aria-hidden': 'true' });
+  const root = h('div', { class: 'stage' }, sceneBg, bar, h('div', { class: 'orn' }), body, leadin, h('div', { class: 'dev stage-dev' }, DEV));
   let s = null;
   let key = '';
   let view = null;
@@ -103,6 +105,10 @@ export function host(id) {
         key = k;
         view = BUILD[s.phase](s, prev);
         fill(body, view.el);
+        root.classList.toggle('fit-screen', view.el.classList.contains('fit'));
+        const scene = useScene(s) && (s.phase === 'question' || s.phase === 'reveal');
+        root.classList.toggle('scene', scene);
+        if (scene) sceneMode(true);
       }
       view.update?.(s);
     },
@@ -125,7 +131,29 @@ export function host(id) {
       } }));
   }
 
-  const tugBlock = () => h('div', { style: { maxWidth: '980px', width: '100%', margin: '0 auto', borderRadius: '18px', overflow: 'hidden' } }, tug.el);
+  // Канат занимает оставшуюся высоту экрана: на ноутбуке 1366×768 и проекторе он виден целиком без прокрутки.
+  const tugBlock = () => { sceneMode(false); return h('div', { class: 'tug-fit' }, h('div', { class: 'tug-box' }, tug.el)); };
+  // Во время вопроса и разбора канат — фон на весь экран: сцена обрезается по краям неба, а вопрос и варианты лежат сверху.
+  const wide = matchMedia('(min-width: 761px)');
+  const useScene = (st) => Boolean(tug) && st.mode === 'tug' && wide.matches;
+  function sceneMode(on) {
+    if (!tug) return;
+    const svg = tug.el;
+    const a = svg.querySelector('.nameA'); const b = svg.querySelector('.nameB');
+    if (!on) {
+      svg.removeAttribute('preserveAspectRatio');
+      [[a, 24], [b, 976]].forEach(([n, x]) => { n.setAttribute('x', x); n.setAttribute('y', 40); n.setAttribute('font-size', 26); });
+      return;
+    }
+    if (svg.parentNode !== sceneBg) sceneBg.append(svg);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMax slice');
+    // Названия команд — на земле под своими игроками, в видимой части сцены.
+    const k = Math.max(innerWidth / 1000, innerHeight / 380);
+    const x0 = Math.max(0, (1000 - innerWidth / k) / 2);
+    [[a, x0 + 20], [b, 1000 - x0 - 20]].forEach(([n, x]) => { n.setAttribute('x', x); n.setAttribute('y', 342); n.setAttribute('font-size', 20); });
+  }
+  const onResize = () => { if (root.classList.contains('scene')) sceneMode(true); };
+  addEventListener('resize', onResize);
 
   function playerMenu(p) {
     const other = p.team === 'A' ? 'B' : 'A';
@@ -145,7 +173,7 @@ export function host(id) {
       const teamsBox = h('div');
       const start = h('button', { class: 'btn primary big', onClick: () => cmd('start') });
       const mix = st.teams ? h('button', { class: 'btn', onClick: () => cmd('shuffleTeams') }, ic('shuffle'), t('Перемешать команды')) : null;
-      const el = h('div', { class: 'stack' }, h('div', { class: 'lobby' },
+      const el = h('div', { class: 'stack fit' }, h('div', { class: 'lobby' },
         h('div', { class: 'qr' }, h('img', { src: `/api/qr?text=${encodeURIComponent(url)}`, alt: 'QR' })),
         h('div', { class: 'stack' },
           h('div', { style: { fontSize: '20px', color: 'var(--d-sub)' } }, t('Откройте'), ' ', h('span', { style: { color: 'var(--d-ink)' } }, location.host), ' ', t('и введите PIN:')),
@@ -172,20 +200,26 @@ export function host(id) {
       const timer = timerEl();
       const answered = h('b', { style: { fontSize: '28px', fontWeight: 600 } });
       const sb = st.mode === 'duel' ? scoreBar(st) : null;
-      const el = h('div', { class: 'stack' },
-        h('div', { class: 'row between' },
+      const away = h('div', { class: 'away-list hidden' });
+      const el = h('div', { class: 'stack fit' },
+        h('div', { class: 'row between qtop qhead' },
           h('div', { class: 'row' }, h('span', { class: 'chip' }, h('span', { class: 'ribbon' }), `${t('Вопрос')} ${st.qi + 1} / ${st.total}`),
             q.double ? h('span', { class: 'chip' }, ic('zap', { style: { width: '14px' } }), `×2 ${t('очки')}`) : null),
-          h('div', { class: 'row' }, h('div', { style: { textAlign: 'right' } }, answered, h('div', { class: 'small' }, t('ответили'))), timer.el)),
+          h('div', { class: 'row host-acts' },
+            h('button', { class: 'btn', title: t('Добавить 5 секунд'), onClick: () => cmd('addTime') }, ic('clock'), t('+5 с')),
+            h('button', { class: 'btn', onClick: () => cmd('next') }, ic('skip'), t('Завершить вопрос'))),
+          h('div', { class: 'row qcount' }, h('div', { style: { textAlign: 'right' } }, answered, h('div', { class: 'small' }, t('ответили'))), timer.el)),
+        away,
         st.mode === 'duel' ? h('div', { class: `turn bg${st.activeTeam}` }, `${t('Отвечает команда')} «${st.teams[st.activeTeam].name}»`) : null,
         h('div', { class: 'qbox' }, questionEl(q)),
-        optionsEl(q) || h('div', { class: 'center', style: { fontSize: '20px', color: 'var(--d-sub)' } }, ic('phone', { style: { width: '20px', verticalAlign: 'middle' } }), ' ', t('Введите ответ на телефоне')),
-        tug ? tugBlock() : sb?.el,
-        h('div', { class: 'row end host-acts' },
-          h('button', { class: 'btn', title: t('Добавить 5 секунд'), onClick: () => cmd('addTime') }, ic('clock'), t('+5 с')),
-          h('button', { class: 'btn', onClick: () => cmd('next') }, ic('skip'), t('Завершить вопрос'))));
+        optionsEl(q) || h('div', { class: 'center on-phone', style: { fontSize: '20px', color: 'var(--d-sub)' } }, ic('phone', { style: { width: '20px', verticalAlign: 'middle' } }), ' ', t('Введите ответ на телефоне')),
+        useScene(st) ? null : tug ? tugBlock() : sb?.el);
       return { el, timer, update(x) {
         answered.textContent = `${x.answered} / ${x.eligible}`;
+        const gone = x.players.filter((p) => p.away);
+        away.classList.toggle('hidden', !gone.length);
+        fill(away, gone.length ? [h('span', { class: 'small' }, ic('eye'), ` ${t('Уходили со страницы')}:`),
+          gone.map((p) => h('span', { class: `pl t${p.team || ''}` }, p.name, h('b', null, `×${p.away}`)))] : null);
         tug?.set(x.rope);
         sb?.update(x);
       } };
@@ -213,8 +247,8 @@ export function host(id) {
       sound.good();
       if (tug) tug.set(st.rope);
       const last = st.qi + 1 >= st.total || st.winner;
-      const el = h('div', { class: 'stack' },
-        h('div', { class: 'row between' }, h('span', { class: 'chip' }, h('span', { class: 'ribbon' }), `${t('Вопрос')} ${st.qi + 1} / ${st.total}`),
+      const el = h('div', { class: 'stack fit' },
+        h('div', { class: 'row between qhead' }, h('span', { class: 'chip' }, h('span', { class: 'ribbon' }), `${t('Вопрос')} ${st.qi + 1} / ${st.total}`),
           h('div', { style: { fontSize: '20px', fontWeight: 600 } }, `${t('Верно')}: ${r.right} / ${r.answered}`)),
         st.winner && st.mode === 'tug' ? h('div', { class: 'winner' }, h('span', { class: 'ribbon' }), h('h1', null, st.teams[st.winner].name), h('div', { style: { color: 'var(--d-sub)' } }, t('Канат перетянут до конца'))) : null,
         st.review ? h('div', { class: 'review-note' }, t('Итоги прошлого вопроса')) : null,
@@ -223,8 +257,8 @@ export function host(id) {
             h('div', { class: 'qbox' }, questionEl(q)),
             optionsEl(q, r) || h('div', { class: 'qbox' }, h('div', { class: 'small muted' }, t('Правильный ответ')), h('div', { class: 'rich', style: { fontSize: '2rem', fontWeight: 600 }, html: rich(r.correctText) })),
             r.explain ? h('div', { class: 'rich', style: { fontSize: '18px', color: 'var(--d-sub)' }, html: rich(r.explain) }) : null),
-          leaderboard(st.players)),
-        tug ? tugBlock() : st.mode === 'duel' ? scoreBar(st).el : null,
+          leaderboard(st.players, useScene(st) ? 3 : 5)),
+        useScene(st) ? null : tug ? tugBlock() : st.mode === 'duel' ? scoreBar(st).el : null,
         h('div', { class: 'row end host-acts' },
           st.qi > 0 ? h('button', { class: 'btn big', onClick: () => cmd('prev') }, ic('left'), t('Назад')) : null,
           h('button', { class: 'btn primary big', onClick: () => cmd('next') }, st.review ? t('Дальше') : last ? t('Итоги') : t('Следующий вопрос'), ic('right'))));
@@ -240,7 +274,7 @@ export function host(id) {
       let top;
       if (teams) {
         if (tug) setTimeout(() => tug.win(sm.winner), 400);
-        top = h('div', { class: 'stack' },
+        top = h('div', { class: 'stack fit' },
           h('div', { class: 'winner' }, sm.winner === 'draw' ? null : h('span', { class: 'ribbon' }), h('div', { style: { fontSize: '18px', color: 'var(--d-sub)' } }, t('Итог игры')),
             h('h1', null, sm.winner === 'draw' ? t('Ничья') : teams[sm.winner].name)),
           tug ? tugBlock() : null,
@@ -256,7 +290,7 @@ export function host(id) {
         top = h('div', { class: 'stack' }, h('div', { class: 'winner' }, h('h1', null, t('Итоги'))),
           h('div', { class: 'podium' }, col(p2, 2), col(p1, 1), col(p3, 3)), sm.players.length > 3 ? leaderboard(st.players.slice(3), 7, 3) : null);
       }
-      const el = h('div', { class: 'stack' }, top,
+      const el = h('div', { class: 'stack fit' }, top,
         h('div', { class: 'row', style: { justifyContent: 'center' } },
           h('button', { class: 'btn primary big', onClick: (e) => { e.currentTarget.disabled = true; cmd('again'); } }, ic('play'), t('Сыграть ещё раз')),
           h('a', { class: 'btn big', href: `#/t/report/${st.id}` }, ic('chart'), t('Подробный отчёт')),
@@ -301,6 +335,6 @@ export function host(id) {
     else if (s.phase !== 'final') cmd('next');
   };
   document.addEventListener('keydown', onKey);
-  root.cleanup = () => { conn.close(); cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); };
+  root.cleanup = () => { conn.close(); cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey); removeEventListener('resize', onResize); };
   return root;
 }
