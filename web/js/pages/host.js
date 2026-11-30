@@ -73,8 +73,10 @@ export function host(id) {
   const bar = h('div', { class: 'bar' });
   const body = h('div', { class: 'body' });
   const leadin = h('div', { class: 'leadin hidden' });
-  const sceneBg = h('div', { class: 'tug-bg', 'aria-hidden': 'true' });
-  const root = h('div', { class: 'stage' }, sceneBg, bar, h('div', { class: 'orn' }), body, leadin, h('div', { class: 'dev stage-dev' }, DEV));
+  // Большая плашка с канатом под вопросом: занимает всю оставшуюся высоту экрана, интерфейс её не закрывает.
+  const sceneBg = h('div', { class: 'tug-plate', 'aria-hidden': 'true' });
+  const sceneSlot = h('div', { class: 'tug-slot' }, sceneBg);
+  const root = h('div', { class: 'stage' }, bar, h('div', { class: 'orn' }), body, leadin, h('div', { class: 'dev stage-dev' }, DEV));
   let s = null;
   let key = '';
   let view = null;
@@ -133,7 +135,7 @@ export function host(id) {
 
   // Канат занимает оставшуюся высоту экрана: на ноутбуке 1366×768 и проекторе он виден целиком без прокрутки.
   const tugBlock = () => { sceneMode(false); return h('div', { class: 'tug-fit' }, h('div', { class: 'tug-box' }, tug.el)); };
-  // Во время вопроса и разбора канат — фон на весь экран: сцена обрезается по краям неба, а вопрос и варианты лежат сверху.
+  // Во время вопроса и разбора канат — большая плашка на всю ширину: лишнее небо сверху обрезается, человечки видны целиком.
   const wide = matchMedia('(min-width: 761px)');
   const useScene = (st) => Boolean(tug) && st.mode === 'tug' && wide.matches;
   function sceneMode(on) {
@@ -148,8 +150,9 @@ export function host(id) {
     if (svg.parentNode !== sceneBg) sceneBg.append(svg);
     svg.setAttribute('preserveAspectRatio', 'xMidYMax slice');
     // Названия команд — на земле под своими игроками, в видимой части сцены.
-    const k = Math.max(innerWidth / 1000, innerHeight / 380);
-    const x0 = Math.max(0, (1000 - innerWidth / k) / 2);
+    const box = svg.getBoundingClientRect();
+    const k = Math.max(box.width / 1000, box.height / 380) || 1;
+    const x0 = Math.max(0, (1000 - box.width / k) / 2);
     [[a, x0 + 20], [b, 1000 - x0 - 20]].forEach(([n, x]) => { n.setAttribute('x', x); n.setAttribute('y', 342); n.setAttribute('font-size', 20); });
   }
   const onResize = () => { if (root.classList.contains('scene')) sceneMode(true); };
@@ -201,6 +204,8 @@ export function host(id) {
       const answered = h('b', { style: { fontSize: '28px', fontWeight: 600 } });
       const sb = st.mode === 'duel' ? scoreBar(st) : null;
       const away = h('div', { class: 'away-list hidden' });
+      // На телефоне ведущего канат стоит сразу под шапкой вопроса — иначе его не видно без прокрутки за длинными вариантами.
+      const phoneTug = tug && st.mode === 'tug' && !wide.matches ? tugBlock() : null;
       const el = h('div', { class: 'stack fit' },
         h('div', { class: 'row between qtop qhead' },
           h('div', { class: 'row' }, h('span', { class: 'chip' }, h('span', { class: 'ribbon' }), `${t('Вопрос')} ${st.qi + 1} / ${st.total}`),
@@ -211,9 +216,10 @@ export function host(id) {
           h('div', { class: 'row qcount' }, h('div', { style: { textAlign: 'right' } }, answered, h('div', { class: 'small' }, t('ответили'))), timer.el)),
         away,
         st.mode === 'duel' ? h('div', { class: `turn bg${st.activeTeam}` }, `${t('Отвечает команда')} «${st.teams[st.activeTeam].name}»`) : null,
+        phoneTug,
         h('div', { class: 'qbox' }, questionEl(q)),
         optionsEl(q) || h('div', { class: 'center on-phone', style: { fontSize: '20px', color: 'var(--d-sub)' } }, ic('phone', { style: { width: '20px', verticalAlign: 'middle' } }), ' ', t('Введите ответ на телефоне')),
-        useScene(st) ? null : tug ? tugBlock() : sb?.el);
+        useScene(st) ? sceneSlot : tug && !phoneTug ? tugBlock() : sb?.el);
       return { el, timer, update(x) {
         answered.textContent = `${x.answered} / ${x.eligible}`;
         const gone = x.players.filter((p) => p.away);
@@ -247,9 +253,14 @@ export function host(id) {
       sound.good();
       if (tug) tug.set(st.rope);
       const last = st.qi + 1 >= st.total || st.winner;
+      const scene = useScene(st);
+      // На сцене-фоне кнопки — в верхней панели, чтобы не закрывать команды; иначе — внизу, как раньше.
+      const acts = h('div', { class: `row ${scene ? '' : 'end '}host-acts` },
+        st.qi > 0 ? h('button', { class: `btn${scene ? '' : ' big'}`, onClick: () => cmd('prev') }, ic('left'), t('Назад')) : null,
+        h('button', { class: `btn primary${scene ? '' : ' big'}`, onClick: () => cmd('next') }, st.review ? t('Дальше') : last ? t('Итоги') : t('Следующий вопрос'), ic('right')));
       const el = h('div', { class: 'stack fit' },
         h('div', { class: 'row between qhead' }, h('span', { class: 'chip' }, h('span', { class: 'ribbon' }), `${t('Вопрос')} ${st.qi + 1} / ${st.total}`),
-          h('div', { style: { fontSize: '20px', fontWeight: 600 } }, `${t('Верно')}: ${r.right} / ${r.answered}`)),
+          h('div', { class: 'row' }, h('div', { style: { fontSize: '20px', fontWeight: 600 } }, `${t('Верно')}: ${r.right} / ${r.answered}`), scene ? acts : null)),
         st.winner && st.mode === 'tug' ? h('div', { class: 'winner' }, h('span', { class: 'ribbon' }), h('h1', null, st.teams[st.winner].name), h('div', { style: { color: 'var(--d-sub)' } }, t('Канат перетянут до конца'))) : null,
         st.review ? h('div', { class: 'review-note' }, t('Итоги прошлого вопроса')) : null,
         h('div', { class: 'reveal-grid' },
@@ -257,11 +268,9 @@ export function host(id) {
             h('div', { class: 'qbox' }, questionEl(q)),
             optionsEl(q, r) || h('div', { class: 'qbox' }, h('div', { class: 'small muted' }, t('Правильный ответ')), h('div', { class: 'rich', style: { fontSize: '2rem', fontWeight: 600 }, html: rich(r.correctText) })),
             r.explain ? h('div', { class: 'rich', style: { fontSize: '18px', color: 'var(--d-sub)' }, html: rich(r.explain) }) : null),
-          leaderboard(st.players, useScene(st) ? 3 : 5)),
-        useScene(st) ? null : tug ? tugBlock() : st.mode === 'duel' ? scoreBar(st).el : null,
-        h('div', { class: 'row end host-acts' },
-          st.qi > 0 ? h('button', { class: 'btn big', onClick: () => cmd('prev') }, ic('left'), t('Назад')) : null,
-          h('button', { class: 'btn primary big', onClick: () => cmd('next') }, st.review ? t('Дальше') : last ? t('Итоги') : t('Следующий вопрос'), ic('right'))));
+          leaderboard(st.players, scene ? 3 : 5)),
+        scene ? sceneSlot : tug ? tugBlock() : st.mode === 'duel' ? scoreBar(st).el : null,
+        scene ? null : acts);
       return { el };
     },
 

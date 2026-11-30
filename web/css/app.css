@@ -602,13 +602,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .opt-tag { font-weight: 400; color: var(--muted); }
 
 /* ---------- Игра в один экран и честная игра (29.11) ---------- */
-.opt .rich, .play .card .rich { -webkit-hyphens: auto; hyphens: auto; min-width: 0; }
+.play .opt .rich, .play .card .rich { -webkit-hyphens: auto; hyphens: auto; min-width: 0; }
+.opt .rich { min-width: 0; }
 /* доска: всё помещается в экран, канат забирает оставшуюся высоту (ноутбук 1366×768, проектор 1280×720) */
 .stage.fit-screen { height: 100vh; height: 100dvh; min-height: 0; }
 .stage.fit-screen .body { overflow-y: auto; }
 .stage .fit { flex: 1 0 auto; display: flex; flex-direction: column; }
 .tug-fit { max-width: 980px; width: 100%; margin-left: auto; margin-right: auto; }
-.tug-box { border-radius: 18px; overflow: hidden; }
+.tug-box { border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 3px #d9b23a, 0 0 0 7px rgba(217, 178, 58, .2), 0 14px 32px rgba(0, 0, 0, .4); }
 @supports (width: 1cqh) {
   .stage.fit-screen .tug-fit { flex: 1 1 0; min-height: 150px; max-width: none; container-type: size; }
   .stage.fit-screen .tug-box { width: min(100cqw, 980px, 100cqh * 1000 / 380); margin: 0 auto; }
@@ -652,14 +653,18 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .qtop .qcount { margin-left: auto; }
   .qtop .host-acts { order: 3; width: 100%; margin-left: 0; }
 }
-/* Канат на весь экран доски: сцена — фон, интерфейс поверх неба */
-.tug-bg { display: none; }
-.stage.scene .tug-bg { display: block; position: fixed; inset: 0; z-index: 0; background: #bfe3f2; }
-.stage.scene .tug-bg .tug { width: 100%; height: 100%; }
-.stage.scene > :not(.tug-bg) { position: relative; z-index: 1; }
-.stage.scene > .leadin { position: fixed; z-index: 50; }
-.stage.scene .bar { background: var(--d-bg); }
-.stage.scene .stage-dev { color: #5b4522; opacity: .8; }
+/* Канат во время вопроса — большая плашка под вопросом: забирает всю оставшуюся высоту, интерфейс её не закрывает */
+.tug-slot { display: none; }
+.stage.scene .tug-slot { display: block; flex: 1 1 0; min-height: 230px; margin-top: 14px; }
+.stage.scene .tug-plate { position: relative; height: 100%; border-radius: 24px; overflow: hidden; background: linear-gradient(#bfe3f2, #e6f4f8);
+  box-shadow: 0 0 0 3px #d9b23a, 0 0 0 8px rgba(217, 178, 58, .22), 0 22px 48px rgba(0, 0, 0, .5); }
+.stage.scene .tug-plate .tug { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* человечки с шапками занимают нижние ~3/4 сцены: плашка не шире 3,4 высоты, иначе обрезались бы головы */
+@supports (width: 1cqh) {
+  .stage.scene .tug-slot { container-type: size; display: flex; align-items: center; justify-content: center; }
+  /* пропорции плашки 2,3…3,4 : 1 — на планшете (высокий слот) она не растягивается вверх и человечков не обрезает по бокам */
+  .stage.scene .tug-plate { flex: none; width: min(100cqw - 16px, 100cqh * 3.4); height: min(100cqh, min(100cqw - 16px, 100cqh * 3.4) / 2.3); }
+}
 .stage.scene .body { gap: 10px; }
 .stage.scene .qhead, .stage.scene .away-list, .stage.scene .on-phone, .stage.scene .review-note {
   background: rgba(18, 20, 18, .84); color: var(--d-ink); border-radius: var(--r-card); padding: 8px 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
@@ -668,7 +673,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stage.scene .qbox::before { display: none; }
 .stage.scene .qbox .rich { font-size: clamp(20px, 2vw, 30px); }
 .stage.scene .qbox { padding: 16px 24px; }
-.stage.scene .opts { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.stage.scene .opts { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.stage.scene .reveal-grid .opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stage.scene .opt { min-height: 56px; padding: 10px 14px; font-size: clamp(15px, 1.3vw, 20px); box-shadow: 0 6px 16px rgba(0, 0, 0, .16); }
 .stage.scene .opt.dim { opacity: .55; }
 .stage.scene .mrow { padding: 6px 12px; font-size: 16px; }
@@ -676,4 +682,5 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stage.scene .board-lb { background: rgba(18, 20, 18, .88); }
 .stage.scene .reveal-grid { grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); }
 .stage.scene .host-acts .btn.primary { box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
-.stage.scene .fit > .host-acts { margin-top: auto; }
+.stage.scene .winner { background: rgba(18, 20, 18, .84); border-radius: var(--r-panel); padding: 12px 20px; }
+.stage.scene .opt.dim { opacity: 1; filter: grayscale(.75) brightness(.7); }
