@@ -137,7 +137,7 @@ export async function aiPage() {
           } catch (e) { toastErr(e); }
         } }, ic('rope'), t('Играть на доске')) : null),
       field('Название', title),
-      data.errors?.length ? h('div', { class: 'small', style: { color: 'var(--bad)' } }, `${t('Пропущено')}: ${data.errors.join('; ')}`) : null,
+      data.errors?.length ? h('div', { class: 'small', style: { color: 'var(--bad)' } }, `${t('Пропущено')}: ${data.errors.map((x) => t(x)).join('; ')}`) : null,
       h('p', { class: 'small muted' }, t('ИИ может ошибаться — проверьте ответы. Снимите галочку с лишних вопросов.')),
       data.questions.map((q, i) => h('label', { class: 'list-row', style: { alignItems: 'flex-start', cursor: 'pointer' } },
         h('input', { type: 'checkbox', checked: true, style: { width: '20px', height: '20px', marginTop: '4px', accentColor: 'var(--muted)' },

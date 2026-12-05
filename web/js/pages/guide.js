@@ -1,6 +1,6 @@
 // Интерактивный гайд для учителя и тур с подсветкой пунктов меню.
 import { h, fill, api, store, go, icon, ic } from '../core.js';
-import { t } from '../i18n.js';
+import { t, lang } from '../i18n.js';
 import { teacherPage } from '../app.js';
 import { Tug } from '../rope.js';
 import { rich } from '../content.js';
@@ -83,7 +83,7 @@ function topic(key) {
       ['Картинки и видео', 'Картинка — файл или ссылка, сайт сам сожмёт её. Видео — YouTube, Vimeo или файл до 50 МБ.'],
       ['Предпросмотр', 'Кнопка «Предпросмотр» — пройдите квиз как ученик с таймером, увидите все вопросы и общее время.']]);
     case 'formula': {
-      const ta = h('textarea', { class: 'input', rows: 3, value: 'Найдите **корни** уравнения $x^2 - 5x + 6 = 0$\n- подсказка: теорема *Виета*\n- [справка](https://ru.wikipedia.org/wiki/Теорема_Виета)' });
+      const ta = h('textarea', { class: 'input', rows: 3, value: `${t('Найдите **корни** уравнения')} $x^2 - 5x + 6 = 0$\n- ${t('подсказка: теорема *Виета*')}\n- [${t('справка')}](${{ ru: 'https://ru.wikipedia.org/wiki/Теорема_Виета', kk: 'https://kk.wikipedia.org/wiki/Виет_теоремасы', en: 'https://en.wikipedia.org/wiki/Vieta%27s_formulas' }[lang()]})` });
       const prev = h('div', { class: 'preview-box rich', style: { fontSize: '1.15rem' } });
       const sync = () => { prev.innerHTML = rich(ta.value); };
       ta.addEventListener('input', sync);
@@ -92,7 +92,7 @@ function topic(key) {
         h('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' } }, ta, prev),
         h('table', { class: 'tbl' }, h('tbody', null, [['**текст**', 'жирный'], ['*текст*', 'курсив'], ['__текст__', 'подчёркнутый'], ['[текст](https://…)', 'ссылка, откроется в новой вкладке'],
           ['- пункт', 'список'], ['$\\frac{a}{b}$', 'дробь'], ['$x^{2}$, $x_{1}$', 'степень и индекс'], ['$\\sqrt{x}$', 'корень'], ['$$...$$', 'формула отдельной строкой']]
-          .map(([code, what]) => h('tr', null, h('td', null, h('span', { class: 'code' }, code)), h('td', null, t(what)), h('td', { class: 'rich', html: code.includes('…') ? '' : rich(code.replace('текст', t('текст'))) }))))),
+          .map(([code, what]) => h('tr', null, h('td', null, h('span', { class: 'code' }, code.replace('текст', t('текст')).replace('пункт', t('пункт')))), h('td', null, t(what)), h('td', { class: 'rich', html: code.includes('…') ? '' : rich(code.replace('текст', t('текст'))) }))))),
         h('p', { class: 'muted' }, t('В редакторе есть кнопка Σ — конструктор формул с готовыми кнопками: дроби, корни, греческие буквы, интегралы, матрицы.')),
         h('button', { class: 'btn', onClick: () => import('./editor.js').then((m) => m.formulaDialog((f) => { ta.value += ` ${f}`; sync(); })) }, ic('sigma'), t('Открыть конструктор формул')));
     }

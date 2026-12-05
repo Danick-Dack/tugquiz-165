@@ -13,7 +13,7 @@ import { meta, isClass, SUBJECTS, CUSTOM_COLORS } from './constants.js';
 import { normalizeQuiz } from './quizlib.js';
 import { buildPrompt, buildPackPrompt, parseAiText, callAi } from './ai.js';
 import { hashPassword, checkPassword, newSession, dropSession, dropOtherSessions, userByToken, publicUser, sessionCookie, readCookie, touchSession, newReset, peekReset, takeReset, dropResets, cleanEmail } from './auth.js';
-import { mailConf, mailReady, sendMail, resetLetter, emailChangedLetter } from './mail.js';
+import { mailConf, mailReady, sendMail, resetLetter, emailChangedLetter, testLetter, mailLang } from './mail.js';
 import { createGame, attachSockets, byId } from './game.js';
 import { checkName, NAME_ERROR } from '../web/js/names.js';
 import { clientIp, limiter, safeEqual, weakPassword, sameOrigin, applySecurityHeaders, audit, publicHttpsUrl, loginShield, subnet, turnstile } from './security.js';
@@ -150,6 +150,8 @@ const on = (method, pattern, handler) => routes.push([method, new RegExp(`^${pat
 // Свои предметы учителей (французский, психология…) хранятся в настройках и видны всем учителям.
 const customSubjects = () => db.getSetting('subjects_custom', []);
 const isSubject = (k) => Boolean(SUBJECTS[k]) || customSubjects().some((s) => s.key === k);
+// Ошибки проверки квиза («Введите название квиза», «Вопрос 3: …») — это ответ 400 с понятным текстом, а не «Ошибка сервера».
+const quizFrom = (body) => { try { return normalizeQuiz(body, isSubject); } catch (e) { fail(400, e.message); } };
 const siteMeta = () => meta(customSubjects());
 
 on('GET', '/api/me', ({ user, req, res }) => {
@@ -233,7 +235,7 @@ on('POST', '/api/forgot', async ({ body, req }) => {
   // Ответ одинаковый, есть такой аккаунт или нет: так нельзя узнать чужие логины и адреса.
   const to = list[0]?.email;
   if (to && list.every((u) => u.email === to) && forgotMailLimit.hit(to) && forgotAllLimit.hit('all')) {
-    const letter = resetLetter(list.map((u) => ({ login: u.login, link: `${mailConf().site}/#/reset/${newReset(u.id)}` })));
+    const letter = resetLetter(list.map((u) => ({ login: u.login, link: `${mailConf().site}/#/reset/${newReset(u.id)}` })), mailLang(req));
     sendMail(to, letter.subject, letter.text, letter.html).catch((e) => console.error('mail', e.message));
     audit('forgot', req, `users=${list.map((u) => u.id).join(',')}`);
   }
@@ -288,7 +290,7 @@ on('PATCH', '/api/me', async ({ user, body, req }) => {
       db.run('UPDATE users SET email=? WHERE id=?', email, user.id);
       dropResets(user.id);
       if (row.email && mailReady() && forgotMailLimit.hit(row.email)) {
-        const letter = emailChangedLetter(row.login);
+        const letter = emailChangedLetter(row.login, mailLang(req));
         sendMail(row.email, letter.subject, letter.text, letter.html).catch((e) => console.error('mail', e.message));
       }
       audit('email-change', req, `user=${user.id}`);
@@ -319,7 +321,7 @@ on('GET', '/api/quizzes/(\\d+)', ({ user, params }) => (needTeacher(user), getQu
 
 on('POST', '/api/quizzes', ({ user, body }) => {
   needTeacher(user);
-  const q = normalizeQuiz(body, isSubject);
+  const q = quizFrom(body);
   const id = db.run(`INSERT INTO quizzes(owner_id,title,subject,grade,description,lang,questions,shared,created,updated)
                      VALUES(?,?,?,?,?,?,?,?,?,?)`, user.id, q.title, q.subject, q.grade, q.description, q.lang,
   JSON.stringify(q.questions), q.shared, Date.now(), Date.now()).lastInsertRowid;
@@ -329,7 +331,7 @@ on('POST', '/api/quizzes', ({ user, body }) => {
 on('PUT', '/api/quizzes/(\\d+)', ({ user, body, params }) => {
   needTeacher(user);
   const old = getQuiz(params[0], user, true);
-  const q = normalizeQuiz(body, isSubject);
+  const q = quizFrom(body);
   db.run('UPDATE quizzes SET title=?,subject=?,grade=?,description=?,lang=?,questions=?,shared=?,updated=? WHERE id=?',
     q.title, q.subject, q.grade, q.description, q.lang, JSON.stringify(q.questions), q.shared, Date.now(), old.id);
   return { id: old.id };
@@ -498,12 +500,13 @@ on('PUT', '/api/admin/settings', ({ user, body, req }) => {
   return { ok: true };
 });
 
-on('POST', '/api/admin/mail-test', async ({ user }) => {
+on('POST', '/api/admin/mail-test', async ({ user, req }) => {
   needAdmin(user);
   if (!mailReady()) fail(400, 'Сначала сохраните настройки почты');
   const to = db.one('SELECT email FROM users WHERE id=?', user.id).email || mailConf().user;
   try {
-    await sendMail(to, 'TugQuiz: проверка почты', 'Почта настроена: ученики и учителя смогут восстанавливать пароль.', '<p>Почта настроена: ученики и учителя смогут восстанавливать пароль.</p>');
+    const letter = testLetter(mailLang(req));
+    await sendMail(to, letter.subject, letter.text, letter.html);
   } catch (e) { fail(502, `Письмо не ушло: ${String(e.message).slice(0, 160)}`); }
   return { to };
 });

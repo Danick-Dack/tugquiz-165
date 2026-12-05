@@ -1,6 +1,6 @@
 // Точка входа: загрузка профиля, маршруты (#/...), общие шапка/подвал и меню учителя.
 import { h, fill, api, store, go, isTeacher, icon, ic, modal, toast, toastErr, DEV } from './core.js';
-import { t, lang, setLang } from './i18n.js';
+import { t, lang, setLang, applyMeta } from './i18n.js';
 
 const app = document.getElementById('app');
 let cleanup = null;
@@ -8,7 +8,7 @@ let cleanup = null;
 // ---------- шапка и подвал ----------
 function header() {
   const me = store.me;
-  const langSw = h('div', { class: 'lang', role: 'group', 'aria-label': 'Язык / Тіл' },
+  const langSw = h('div', { class: 'lang', role: 'group', 'aria-label': 'Язык / Тіл / Language' },
     ['ru', 'kk', 'en'].map((l) => h('button', { class: lang() === l ? 'on' : '', onClick: () => { setLang(l); render(); } }, { ru: 'RU', kk: 'ҚАЗ', en: 'EN' }[l])));
   return h('header', { class: 'top' }, h('div', { class: 'in' },
     h('a', { class: 'brand', href: '#/' },
@@ -87,6 +87,7 @@ const ROUTES = [
 ];
 
 export async function render() {
+  applyMeta();
   const path = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('?')[0];
   const found = ROUTES.find(([re]) => re.test(path));
   if (!found) return go('#/');

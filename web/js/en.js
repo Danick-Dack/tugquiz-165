@@ -345,7 +345,7 @@ export const EN = {
  "Открыть кабинет": "Open the office",
  "Я учитель": "I am a teacher",
  "Я ученик": "I am a student",
- "Первый запуск: ": "First launch:",
+ "Первый запуск: ": "First launch: ",
  "создайте аккаунт администратора": "create the administrator account",
  "в мире знаний": "in the world of knowledge",
  "Учитель запускает квиз на доске, ученики отвечают с телефонов. Правильно и быстро — и канат тянется на вашу сторону.": "The teacher launches a quiz on the board, students answer from phones. Right and fast — and the rope pulls your way.",

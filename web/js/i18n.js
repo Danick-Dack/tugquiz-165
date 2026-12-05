@@ -2,7 +2,7 @@
 // и tr-extra.js; если перевода нет — показывается русский текст.
 import { KK } from './kk.js';
 import { EN } from './en.js';
-import { EXTRA } from './tr-extra.js';
+import { EXTRA, PATTERNS } from './tr-extra.js';
 
 export const LANGS = ['ru', 'kk', 'en'];
 const DICT = { kk: { ...KK }, en: { ...EN } };
@@ -23,7 +23,24 @@ export function setLang(l) {
   try { localStorage.setItem('tq_lang', current); } catch { /* приватный режим */ }
 }
 
+// Сообщения сервера с подставленными значениями («Вопрос 3: …», «ИИ ответил ошибкой 500: …») переводим по шаблонам из tr-extra.js;
+// куски внутри ({1}, {2}) переводятся тем же t().
+function fromPattern(s) {
+  for (const [re, kk, en] of PATTERNS) {
+    const m = re.exec(s);
+    if (m) return (current === 'kk' ? kk : en).replace(/\{(\d)\}/g, (x, i) => t(m[i] ?? ''));
+  }
+  return s;
+}
+
 export function t(s, vars) {
-  const r = DICT[current]?.[s] ?? s;
+  const r = DICT[current]?.[s] ?? (current === 'ru' || typeof s !== 'string' ? s : fromPattern(s));
   return vars ? r.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m)) : r;
+}
+
+// Заголовок вкладки и описание сайта (index.html статичный, на русском) — под выбранный язык.
+export function applyMeta() {
+  document.title = 'TugQuiz · SL165';
+  const d = document.querySelector('meta[name="description"]');
+  if (d) d.setAttribute('content', t('Квизы и «Арқан тартыс» для учеников и учителей лицея №165'));
 }

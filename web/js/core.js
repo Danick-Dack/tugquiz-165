@@ -34,7 +34,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export async function api(path, { method = 'GET', body, raw } = {}) {
   const res = await fetch(path, {
     method,
-    headers: raw ? { 'Content-Type': raw.type || 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {},
+    headers: { 'X-Lang': lang(), ...(raw ? { 'Content-Type': raw.type || 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {}) },
     body: raw || (body ? JSON.stringify(body) : undefined),
   });
   const data = await res.json().catch(() => null);
